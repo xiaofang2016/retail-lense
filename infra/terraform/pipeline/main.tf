@@ -8,8 +8,18 @@ terraform {
 }
 
 provider "aws" {
+  alias   = "bootstrap"
   region  = var.aws_region
   profile = var.aws_profile
+}
+
+provider "aws" {
+  region  = var.aws_region
+  profile = var.aws_profile
+
+  assume_role {
+    role_arn = "arn:aws:iam::817817875692:role/${var.project_name}-${var.environment}-pipeline-provisioner"
+  }
 }
 
 data "aws_caller_identity" "current" {}
@@ -84,6 +94,108 @@ variable "ecs_task_role_arns" {
     "arn:aws:iam::817817875692:role/retaillen-dev-frontend-task",
     "arn:aws:iam::817817875692:role/retaillen-dev-backend-task",
   ]
+}
+
+resource "aws_iam_role" "pipeline_provisioner" {
+  provider = aws.bootstrap
+  name     = "${local.name_prefix}-pipeline-provisioner"
+
+  assume_role_policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Effect    = "Allow"
+      Action    = "sts:AssumeRole"
+      Principal = { AWS = "arn:aws:iam::817817875692:role/retaillen-auth-role" }
+    }]
+  })
+}
+
+resource "aws_iam_role_policy" "pipeline_provisioner" {
+  provider = aws.bootstrap
+  name     = "provision-delivery-control-plane"
+  role     = aws_iam_role.pipeline_provisioner.id
+
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Sid      = "CreateConnection"
+        Effect   = "Allow"
+        Action   = ["codestar-connections:CreateConnection", "codestar-connections:DeleteConnection", "codestar-connections:GetConnection", "codestar-connections:ListTagsForResource", "codestar-connections:PassConnection", "codestar-connections:TagResource"]
+        Resource = "*"
+      },
+      {
+        Sid      = "ManageBuildAndPipeline"
+        Effect   = "Allow"
+        Action   = ["codebuild:BatchGetProjects", "codebuild:CreateProject", "codebuild:DeleteProject", "codebuild:UpdateProject", "codepipeline:CreatePipeline", "codepipeline:DeletePipeline", "codepipeline:GetPipeline", "codepipeline:GetPipelineState", "codepipeline:ListTagsForResource", "codepipeline:UpdatePipeline"]
+        Resource = "*"
+      },
+      {
+        Sid      = "ManageArtifactBucket"
+        Effect   = "Allow"
+        Action   = ["s3:CreateBucket", "s3:DeleteBucket", "s3:GetBucketPolicy", "s3:GetBucketVersioning", "s3:ListBucket", "s3:PutEncryptionConfiguration", "s3:PutBucketPublicAccessBlock", "s3:PutBucketVersioning"]
+        Resource = "*"
+      },
+      {
+        Sid      = "ReadArtifactBucket"
+        Effect   = "Allow"
+        Action   = ["s3:Get*", "s3:ListBucket"]
+        Resource = "arn:aws:s3:::${local.name_prefix}-pipeline-artifacts-${data.aws_caller_identity.current.account_id}"
+      },
+      {
+        Sid      = "ManageArtifactKey"
+        Effect   = "Allow"
+        Action   = ["kms:CreateAlias", "kms:CreateKey", "kms:DeleteAlias", "kms:DescribeKey", "kms:EnableKeyRotation", "kms:GetKeyRotationStatus", "kms:PutKeyPolicy", "kms:ScheduleKeyDeletion", "kms:TagResource"]
+        Resource = "*"
+      },
+      {
+        Sid      = "ReadArtifactKey"
+        Effect   = "Allow"
+        Action   = ["kms:Get*", "kms:ListAliases", "kms:ListResourceTags"]
+        Resource = "*"
+      },
+      {
+        Sid      = "ManageBuildLogs"
+        Effect   = "Allow"
+        Action   = ["logs:CreateLogGroup", "logs:DeleteLogGroup", "logs:DescribeLogGroups", "logs:ListTagsForResource", "logs:PutRetentionPolicy"]
+        Resource = "*"
+      },
+      {
+        Sid    = "ManagePipelineServiceRoles"
+        Effect = "Allow"
+        Action = [
+          "iam:CreateRole",
+          "iam:DeleteRole",
+          "iam:DeleteRolePolicy",
+          "iam:GetRole",
+          "iam:GetRolePolicy",
+          "iam:ListAttachedRolePolicies",
+          "iam:ListRolePolicies",
+          "iam:ListRoleTags",
+          "iam:PassRole",
+          "iam:PutRolePolicy",
+          "iam:TagRole",
+          "iam:UntagRole",
+        ]
+        Resource = "arn:aws:iam::817817875692:role/${local.name_prefix}-*"
+      },
+    ]
+  })
+}
+
+resource "aws_iam_role_policy" "auth_assume_pipeline_provisioner" {
+  provider = aws.bootstrap
+  name     = "assume-pipeline-provisioner"
+  role     = "retaillen-auth-role"
+
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Effect   = "Allow"
+      Action   = "sts:AssumeRole"
+      Resource = aws_iam_role.pipeline_provisioner.arn
+    }]
+  })
 }
 
 resource "aws_codestarconnections_connection" "github" {

@@ -1,0 +1,24 @@
+version: 0.2
+
+phases:
+  pre_build:
+    commands:
+      - AWS_ACCOUNT_ID=$(aws sts get-caller-identity --query Account --output text)
+      - ECR_REGISTRY=$AWS_ACCOUNT_ID.dkr.ecr.$AWS_DEFAULT_REGION.amazonaws.com
+      - IMAGE_TAG=$CODEBUILD_RESOLVED_SOURCE_VERSION
+      - aws ecr get-login-password | docker login --username AWS --password-stdin $ECR_REGISTRY
+  build:
+    commands:
+      - docker build -t $ECR_REGISTRY/$BACKEND_REPOSITORY:$IMAGE_TAG backend
+      - docker build -t $ECR_REGISTRY/$FRONTEND_REPOSITORY:$IMAGE_TAG frontend
+      - docker push $ECR_REGISTRY/$BACKEND_REPOSITORY:$IMAGE_TAG
+      - docker push $ECR_REGISTRY/$FRONTEND_REPOSITORY:$IMAGE_TAG
+  post_build:
+    commands:
+      - printf '[{"name":"backend","imageUri":"%s"}]' "$ECR_REGISTRY/$BACKEND_REPOSITORY:$IMAGE_TAG" > backend-imagedefinitions.json
+      - printf '[{"name":"frontend","imageUri":"%s"}]' "$ECR_REGISTRY/$FRONTEND_REPOSITORY:$IMAGE_TAG" > frontend-imagedefinitions.json
+
+artifacts:
+  files:
+    - backend-imagedefinitions.json
+    - frontend-imagedefinitions.json
