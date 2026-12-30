@@ -2,8 +2,8 @@
 
 Loads a small allowlist from repo-root .env for local Streamlit runs.
 AWS_PROFILE and access keys are never copied into this process.
-On APP_ENV=aws, empty AUTH_API_URL / REDIS_URL / REDIS_PASSWORD /
-SESSION_COOKIE_PASSWORD are read from Secrets Manager as retaillen/<NAME>.
+On APP_ENV=aws, empty AUTH_API_URL / REDIS_URL / SESSION_COOKIE_PASSWORD are
+read from Secrets Manager as retaillen/<NAME>.
 """
 
 from __future__ import annotations

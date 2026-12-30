@@ -3,7 +3,6 @@
 Secret id is `retaillen/<ENV_VAR>`:
   retaillen/AUTH_API_URL
   retaillen/REDIS_URL
-  retaillen/REDIS_PASSWORD
   retaillen/SESSION_COOKIE_PASSWORD
 
 When APP_ENV=aws, empty values are fetched from those secrets (instance role).
@@ -18,7 +17,7 @@ import shlex
 import sys
 from functools import lru_cache
 
-SECRET_KEYS = ("AUTH_API_URL", "REDIS_URL", "REDIS_PASSWORD", "SESSION_COOKIE_PASSWORD")
+SECRET_KEYS = ("AUTH_API_URL", "REDIS_URL", "SESSION_COOKIE_PASSWORD")
 SECRET_PREFIX = "retaillen/"
 
 
