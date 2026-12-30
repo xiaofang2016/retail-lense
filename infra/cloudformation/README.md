@@ -1,10 +1,10 @@
-# CloudFormation (documentation only)
+# CloudFormation (legacy EC2 reference)
 
-`stack.yaml` describes the Retail Lense production layout (VPC, security groups, ALB, three EC2 hosts, EICE, IAM, DynamoDB, S3, SQS, SNS, sign-in Lambda Function URL).
+`stack.yaml` describes the retired EC2/EICE layout. The active infrastructure definition is Terraform under `../terraform/`, which deploys ECS Fargate and ElastiCache instead of EC2 and a Compose Redis container.
 
 **Do not deploy this stack into account `817817875692`.** Those resources already exist; they were created with the AWS CLI. Applying the template would try to create a second VPC, ALB, bucket, tables, and instances.
 
-Application updates stay on GitHub Actions + EICE (`../scripts/deploy_ec2_*.sh`). This file is the Moodle IaC artefact: a readable equivalent of the CLI-built account.
+Do not deploy this template. The `deploy_ec2_*.sh` and EICE workflow are legacy and must not be used for the Fargate target.
 
 Secrets Manager names (`retaillen/jwt`, `retaillen/openai`, Redis, SMTP, frontend session secrets) are **not** created here. IAM only grants `GetSecretValue` on those names. The ALB certificate is an IAM server certificate (ACM is out of scope); pass its ARN if you ever launched a copy in an empty account.
 
