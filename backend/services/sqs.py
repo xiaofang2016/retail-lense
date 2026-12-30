@@ -23,8 +23,8 @@ def sqs_client():
 def enqueue_analysis(message: dict[str, Any]) -> None:
     settings = get_settings()
     arguments: dict[str, Any] = {
-        QueueUrl=settings.sqs_analysis_queue_url,
-        MessageBody=json.dumps(message),
+        "QueueUrl": settings.sqs_analysis_queue_url,
+        "MessageBody": json.dumps(message),
     }
     if settings.sqs_analysis_queue_url.endswith(".fifo"):
         arguments["MessageGroupId"] = "analysis"
