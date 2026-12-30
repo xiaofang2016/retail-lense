@@ -26,6 +26,10 @@ class AnalysisStore(Protocol):
 
     def update(self, analysis_id: str, **fields: object) -> AnalysisItem | None: ...
 
+    def claim_processing(self, analysis_id: str) -> bool: ...
+
+    def release_processing(self, analysis_id: str, error_message: str) -> None: ...
+
     def reset(self) -> None: ...
 
 
@@ -56,6 +60,22 @@ class MemoryAnalysisStore:
                 return None
             item.update(fields)  # type: ignore[typeddict-item]
             return item
+
+    def claim_processing(self, analysis_id: str) -> bool:
+        with self._lock:
+            item = self._by_id.get(analysis_id)
+            if item is None or item["status"] != "pending":
+                return False
+            item["status"] = "validation"
+            item["error_message"] = None
+            return True
+
+    def release_processing(self, analysis_id: str, error_message: str) -> None:
+        with self._lock:
+            item = self._by_id.get(analysis_id)
+            if item is not None:
+                item["status"] = "pending"
+                item["error_message"] = error_message
 
     def delete(self, analysis_id: str) -> None:
         with self._lock:
@@ -107,6 +127,30 @@ class DynamoAnalysisStore:
         )
         attributes = response.get("Attributes")
         return attributes if attributes else None  # type: ignore[return-value]
+
+    def claim_processing(self, analysis_id: str) -> bool:
+        from botocore.exceptions import ClientError
+
+        try:
+            self._table.update_item(
+                Key={"analysis_id": analysis_id},
+                UpdateExpression="SET #status = :validation REMOVE error_message",
+                ConditionExpression="#status = :pending",
+                ExpressionAttributeNames={"#status": "status"},
+                ExpressionAttributeValues={":pending": "pending", ":validation": "validation"},
+            )
+            return True
+        except ClientError as exc:
+            if exc.response.get("Error", {}).get("Code") == "ConditionalCheckFailedException":
+                return False
+            raise
+
+    def release_processing(self, analysis_id: str, error_message: str) -> None:
+        self._table.update_item(
+            Key={"analysis_id": analysis_id},
+            UpdateExpression="SET #status = :pending, error_message = :error_message",
+            ExpressionAttributeValues={":pending": "pending", ":error_message": error_message},
+        )
 
     def delete(self, analysis_id: str) -> None:
         self._table.delete_item(Key={"analysis_id": analysis_id})

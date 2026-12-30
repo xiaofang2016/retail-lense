@@ -22,16 +22,18 @@ def sqs_client():
 
 def enqueue_analysis(message: dict[str, Any]) -> None:
     settings = get_settings()
-    sqs_client().send_message(
+    arguments: dict[str, Any] = {
         QueueUrl=settings.sqs_analysis_queue_url,
         MessageBody=json.dumps(message),
-    )
+    }
+    if settings.sqs_analysis_queue_url.endswith(".fifo"):
+        arguments["MessageGroupId"] = "analysis"
+    sqs_client().send_message(**arguments)
 
 
 def receive_jobs(max_messages: int = 1, wait_time_seconds: int = 10) -> list[dict[str, Any]]:
     """Long-poll for jobs. Each item is {"body": <parsed message>, "receipt_handle": str}."""
     settings = get_settings()
-    print(settings.sqs_analysis_queue_url)
     response = sqs_client().receive_message(
         QueueUrl=settings.sqs_analysis_queue_url,
         MaxNumberOfMessages=max_messages,

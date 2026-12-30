@@ -76,7 +76,14 @@ def _parse_upload_key(key: str) -> tuple[str, str, str]:
 
 
 def _s3_events(message_body: dict[str, Any]) -> list[tuple[str, str]]:
-    """Parse an S3 bucket-notification message body into a list of (bucket, key)."""
+    """Parse direct S3 notifications or EventBridge S3 events into (bucket, key) pairs."""
+    detail = message_body.get("detail")
+    if isinstance(detail, dict):
+        bucket = detail.get("bucket", {}).get("name")
+        key = detail.get("object", {}).get("key")
+        if isinstance(bucket, str) and isinstance(key, str):
+            return [(bucket, unquote_plus(key))]
+
     events: list[tuple[str, str]] = []
     for record in message_body.get("Records", []):
         bucket = record["s3"]["bucket"]["name"]
@@ -91,25 +98,35 @@ def _read_frame(body: bytes, filename: str) -> pd.DataFrame:
     return pd.read_csv(io.BytesIO(body))
 
 
-def process_upload(bucket: str, key: str) -> None:
-    _ = bucket
-    settings = get_settings()
-    store = get_analysis_store()
-    user_id, analysis_id, filename = _parse_upload_key(key)
-
-    logger.info("analysis %s: job received (user=%s, file=%s, key=%s)", analysis_id, user_id, filename, key)
-
-    store.update(analysis_id, status="validation")
-
-    body = s3.get_object_bytes(key)
-    logger.info("analysis %s: downloaded raw file (%d bytes)", analysis_id, len(body))
-
+def process_upload(bucket: str, key: str) -> bool:
+    """Process one upload and return whether its SQS message can be acknowledged."""
     try:
+        _ = bucket
+        settings = get_settings()
+        store = get_analysis_store()
+        user_id, analysis_id, filename = _parse_upload_key(key)
+
+        if not store.claim_processing(analysis_id):
+            logger.info("analysis %s: duplicate or already processed message skipped", analysis_id)
+            return True
+
+        logger.info("analysis %s: job received (user=%s, file=%s, key=%s)", analysis_id, user_id, filename, key)
+        body = s3.get_object_bytes(key)
+        logger.info("analysis %s: downloaded raw file (%d bytes)", analysis_id, len(body))
+
         validate_upload.validate(body, filename)
     except ValueError as exc:
+        if "analysis_id" not in locals():
+            logger.warning("invalid upload event for key %s: %s", key, exc)
+            return False
         logger.warning("analysis %s: validation failed: %s", analysis_id, exc)
         store.update(analysis_id, status="failed", error_message=str(exc))
-        return
+        return True
+    except Exception as exc:  # noqa: BLE001 -- preserve the message for a safe retry
+        logger.exception("analysis upload failed before processing key %s", key)
+        if "analysis_id" in locals():
+            store.release_processing(analysis_id, str(exc))
+        return False
 
     logger.info("analysis %s: validation passed", analysis_id)
     store.update(analysis_id, status="processing")
@@ -183,9 +200,11 @@ def process_upload(bucket: str, key: str) -> None:
             logger.exception("analysis %s: failed to delete raw upload %s after processing", analysis_id, key)
 
         logger.info("analysis %s: processing complete", analysis_id)
+        return True
     except Exception as exc:  # noqa: BLE001 -- any pipeline failure must flip status to failed
         logger.exception("analysis %s failed during processing", analysis_id)
-        store.update(analysis_id, status="failed", error_message=str(exc))
+        store.release_processing(analysis_id, str(exc))
+        return False
 
 
 def run() -> None:
@@ -195,14 +214,19 @@ def run() -> None:
         if jobs:
             logger.info("received %d job(s) from SQS", len(jobs))
         for job in jobs:
+            acknowledged = True
             events = _s3_events(job["body"])
             for bucket, key in events:
                 try:
-                    process_upload(bucket, key)
+                    acknowledged = process_upload(bucket, key) and acknowledged
                 except Exception:  # noqa: BLE001 -- keep polling even if one job is malformed
                     logger.exception("unhandled error processing s3://%s/%s", bucket, key)
-            sqs.delete_job(job["receipt_handle"])
-            logger.info("deleted job from queue (%d event(s) handled)", len(events))
+                    acknowledged = False
+            if acknowledged:
+                sqs.delete_job(job["receipt_handle"])
+                logger.info("deleted job from queue (%d event(s) handled)", len(events))
+            else:
+                logger.warning("leaving job for SQS retry (%d event(s) handled)", len(events))
 
 
 if __name__ == "__main__":
