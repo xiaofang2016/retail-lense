@@ -1,5 +1,5 @@
 resource "aws_iam_role" "firehose_log_archive" {
-  name = "${local.fargate_name}-firehose-log-archive"
+  name = "${var.name}-firehose-log-archive"
 
   assume_role_policy = jsonencode({
     Version = "2012-10-17"
@@ -12,7 +12,7 @@ resource "aws_iam_role" "firehose_log_archive" {
 }
 
 resource "aws_kms_key" "log_archive" {
-  description             = "Encrypts ${local.fargate_name} log archive objects"
+  description             = "Encrypts ${var.name} log archive objects"
   deletion_window_in_days = 14
   enable_key_rotation     = true
 
@@ -22,7 +22,7 @@ resource "aws_kms_key" "log_archive" {
       {
         Sid       = "AllowAccountAdministration"
         Effect    = "Allow"
-        Principal = { AWS = "arn:aws:iam::${local.iam_account_id}:root" }
+        Principal = { AWS = "arn:aws:iam::${var.account_id}:root" }
         Action    = "kms:*"
         Resource  = "*"
       },
@@ -44,12 +44,13 @@ resource "aws_kms_key" "log_archive" {
 }
 
 resource "aws_kms_alias" "log_archive" {
-  name          = "alias/${local.fargate_name}-log-archive"
+  name          = "alias/${var.name}-log-archive"
   target_key_id = aws_kms_key.log_archive.key_id
 }
 
 resource "aws_s3_bucket" "log_archive" {
-  bucket = "${local.fargate_name}-logs-${local.iam_account_id}"
+  bucket        = "${var.name}-logs-${var.account_id}"
+  force_destroy = true
 }
 
 resource "aws_s3_bucket_public_access_block" "log_archive" {
@@ -94,7 +95,7 @@ resource "aws_s3_bucket_lifecycle_configuration" "log_archive" {
 resource "aws_cloudwatch_log_group" "lambda" {
   for_each = {
     signin     = "/aws/lambda/retaillen-signin"
-    completion = "/aws/lambda/${local.fargate_name}-analysis-complete"
+    completion = "/aws/lambda/${var.name}-analysis-complete"
   }
 
   name              = each.value
@@ -153,7 +154,7 @@ resource "aws_iam_role_policy" "firehose_log_archive" {
 }
 
 resource "aws_kinesis_firehose_delivery_stream" "log_archive" {
-  name        = "${local.fargate_name}-log-archive"
+  name        = "${var.name}-log-archive"
   destination = "extended_s3"
 
   extended_s3_configuration {
@@ -177,14 +178,14 @@ resource "aws_kinesis_firehose_delivery_stream" "log_archive" {
 }
 
 resource "aws_iam_role" "cloudwatch_logs_to_firehose" {
-  name = "${local.fargate_name}-logs-to-firehose"
+  name = "${var.name}-logs-to-firehose"
 
   assume_role_policy = jsonencode({
     Version = "2012-10-17"
     Statement = [{
       Effect    = "Allow"
       Action    = "sts:AssumeRole"
-      Principal = { Service = "logs.${local.iam_resource_region}.amazonaws.com" }
+      Principal = { Service = "logs.${var.region}.amazonaws.com" }
     }]
   })
 }
@@ -205,7 +206,7 @@ resource "aws_iam_role_policy" "cloudwatch_logs_to_firehose" {
 
 locals {
   archived_log_groups = merge(
-    { for name, group in aws_cloudwatch_log_group.ecs : "ecs-${name}" => group.name },
+    { for name, group_name in var.ecs_log_group_names : "ecs-${name}" => group_name },
     { for name, group in aws_cloudwatch_log_group.lambda : "lambda-${name}" => group.name },
   )
 }
@@ -213,15 +214,11 @@ locals {
 resource "aws_cloudwatch_log_subscription_filter" "archive" {
   for_each = local.archived_log_groups
 
-  name            = "${local.fargate_name}-${each.key}-archive"
+  name            = "${var.name}-${each.key}-archive"
   log_group_name  = each.value
   filter_pattern  = ""
   destination_arn = aws_kinesis_firehose_delivery_stream.log_archive.arn
   role_arn        = aws_iam_role.cloudwatch_logs_to_firehose.arn
 
   depends_on = [aws_iam_role_policy.cloudwatch_logs_to_firehose]
-}
-
-output "log_archive_bucket" {
-  value = aws_s3_bucket.log_archive.bucket
 }

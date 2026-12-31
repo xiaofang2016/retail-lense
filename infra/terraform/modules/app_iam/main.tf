@@ -1,35 +1,3 @@
-locals {
-  iam_account_id      = "817817875692"
-  iam_resource_region = "us-east-1"
-}
-
-variable "github_eice_endpoint_id" {
-  description = "EC2 Instance Connect Endpoint that the GitHub deployment user may access"
-  type        = string
-  default     = "eice-05b0600db42072e83"
-}
-
-variable "github_eice_instance_ids" {
-  description = "EC2 instances that the GitHub deployment user may access through EICE"
-  type        = set(string)
-  default = [
-    "i-0b4fbf3f4de952cc3",
-    "i-0d74afb4ece339164",
-    "i-0664e55923cd0f5c2",
-  ]
-}
-
-variable "signin_lambda_memory_size" {
-  description = "Memory allocated to the sign-in and sign-up Lambda function in MB"
-  type        = number
-  default     = 512
-
-  validation {
-    condition     = var.signin_lambda_memory_size >= 128 && var.signin_lambda_memory_size <= 10240
-    error_message = "signin_lambda_memory_size must be between 128 and 10240 MB."
-  }
-}
-
 resource "aws_iam_role" "backend_runtime" {
   name        = "retail-ec2role"
   description = "Allows EC2 instances to call AWS services on your behalf."
@@ -130,14 +98,14 @@ resource "aws_iam_policy" "backend_runtime" {
           "dynamodb:Scan",
         ]
         Resource = [
-          "arn:aws:dynamodb:${local.iam_resource_region}:${local.iam_account_id}:table/retaillen-users",
-          "arn:aws:dynamodb:${local.iam_resource_region}:${local.iam_account_id}:table/retaillen-users/index/*",
-          "arn:aws:dynamodb:${local.iam_resource_region}:${local.iam_account_id}:table/retaillen-login-history",
-          "arn:aws:dynamodb:${local.iam_resource_region}:${local.iam_account_id}:table/retaillen-login-history/index/*",
-          "arn:aws:dynamodb:${local.iam_resource_region}:${local.iam_account_id}:table/retaillen-password-reset",
-          "arn:aws:dynamodb:${local.iam_resource_region}:${local.iam_account_id}:table/retaillen-otps",
-          "arn:aws:dynamodb:${local.iam_resource_region}:${local.iam_account_id}:table/retaillen-analyses",
-          "arn:aws:dynamodb:${local.iam_resource_region}:${local.iam_account_id}:table/retaillen-analyses/index/*",
+          "arn:aws:dynamodb:${var.region}:${var.account_id}:table/retaillen-users",
+          "arn:aws:dynamodb:${var.region}:${var.account_id}:table/retaillen-users/index/*",
+          "arn:aws:dynamodb:${var.region}:${var.account_id}:table/retaillen-login-history",
+          "arn:aws:dynamodb:${var.region}:${var.account_id}:table/retaillen-login-history/index/*",
+          "arn:aws:dynamodb:${var.region}:${var.account_id}:table/retaillen-password-reset",
+          "arn:aws:dynamodb:${var.region}:${var.account_id}:table/retaillen-otps",
+          "arn:aws:dynamodb:${var.region}:${var.account_id}:table/retaillen-analyses",
+          "arn:aws:dynamodb:${var.region}:${var.account_id}:table/retaillen-analyses/index/*",
         ]
       },
       {
@@ -150,7 +118,7 @@ resource "aws_iam_policy" "backend_runtime" {
           "sqs:GetQueueAttributes",
           "sqs:ChangeMessageVisibility",
         ]
-        Resource = "arn:aws:sqs:${local.iam_resource_region}:${local.iam_account_id}:retaillen-analysis-queue"
+        Resource = "arn:aws:sqs:${var.region}:${var.account_id}:retaillen-analysis-queue"
       },
       {
         Sid      = "SnsSmsOtp"
@@ -173,8 +141,8 @@ resource "aws_iam_policy" "backend_runtime" {
           "sns:SetSubscriptionAttributes",
         ]
         Resource = [
-          "arn:aws:sns:${local.iam_resource_region}:${local.iam_account_id}:retaillen-analysis-complete",
-          "arn:aws:sns:${local.iam_resource_region}:${local.iam_account_id}:retaillen-analysis-complete:*",
+          "arn:aws:sns:${var.region}:${var.account_id}:retaillen-analysis-complete",
+          "arn:aws:sns:${var.region}:${var.account_id}:retaillen-analysis-complete:*",
         ]
       },
       {
@@ -182,12 +150,12 @@ resource "aws_iam_policy" "backend_runtime" {
         Effect = "Allow"
         Action = "secretsmanager:GetSecretValue"
         Resource = [
-          "arn:aws:secretsmanager:${local.iam_resource_region}:${local.iam_account_id}:secret:retaillen/jwt-*",
-          "arn:aws:secretsmanager:${local.iam_resource_region}:${local.iam_account_id}:secret:retaillen/openai-*",
-          "arn:aws:secretsmanager:${local.iam_resource_region}:${local.iam_account_id}:secret:retaillen/REDIS_URL-*",
-          "arn:aws:secretsmanager:${local.iam_resource_region}:${local.iam_account_id}:secret:retaillen/REDIS_PASSWORD-*",
-          "arn:aws:secretsmanager:${local.iam_resource_region}:${local.iam_account_id}:secret:retaillen/SMTP_USER-*",
-          "arn:aws:secretsmanager:${local.iam_resource_region}:${local.iam_account_id}:secret:retaillen/SMTP_PASSWORD-*",
+          "arn:aws:secretsmanager:${var.region}:${var.account_id}:secret:retaillen/jwt-*",
+          "arn:aws:secretsmanager:${var.region}:${var.account_id}:secret:retaillen/openai-*",
+          "arn:aws:secretsmanager:${var.region}:${var.account_id}:secret:retaillen/REDIS_URL-*",
+          "arn:aws:secretsmanager:${var.region}:${var.account_id}:secret:retaillen/REDIS_PASSWORD-*",
+          "arn:aws:secretsmanager:${var.region}:${var.account_id}:secret:retaillen/SMTP_USER-*",
+          "arn:aws:secretsmanager:${var.region}:${var.account_id}:secret:retaillen/SMTP_PASSWORD-*",
         ]
       },
     ]
@@ -210,10 +178,10 @@ resource "aws_iam_policy" "frontend_runtime" {
         Effect = "Allow"
         Action = "secretsmanager:GetSecretValue"
         Resource = [
-          "arn:aws:secretsmanager:${local.iam_resource_region}:${local.iam_account_id}:secret:retaillen/AUTH_API_URL-*",
-          "arn:aws:secretsmanager:${local.iam_resource_region}:${local.iam_account_id}:secret:retaillen/REDIS_URL-*",
-          "arn:aws:secretsmanager:${local.iam_resource_region}:${local.iam_account_id}:secret:retaillen/REDIS_PASSWORD-*",
-          "arn:aws:secretsmanager:${local.iam_resource_region}:${local.iam_account_id}:secret:retaillen/SESSION_COOKIE_PASSWORD-*",
+          "arn:aws:secretsmanager:${var.region}:${var.account_id}:secret:retaillen/AUTH_API_URL-*",
+          "arn:aws:secretsmanager:${var.region}:${var.account_id}:secret:retaillen/REDIS_URL-*",
+          "arn:aws:secretsmanager:${var.region}:${var.account_id}:secret:retaillen/REDIS_PASSWORD-*",
+          "arn:aws:secretsmanager:${var.region}:${var.account_id}:secret:retaillen/SESSION_COOKIE_PASSWORD-*",
         ]
       },
       {
@@ -226,8 +194,8 @@ resource "aws_iam_policy" "frontend_runtime" {
           "logs:DescribeLogStreams",
         ]
         Resource = [
-          "arn:aws:logs:${local.iam_resource_region}:${local.iam_account_id}:log-group:/retaillen/frontend",
-          "arn:aws:logs:${local.iam_resource_region}:${local.iam_account_id}:log-group:/retaillen/frontend:log-stream:*",
+          "arn:aws:logs:${var.region}:${var.account_id}:log-group:/retaillen/frontend",
+          "arn:aws:logs:${var.region}:${var.account_id}:log-group:/retaillen/frontend:log-stream:*",
         ]
       },
     ]
@@ -254,7 +222,7 @@ resource "aws_iam_role_policy" "signin_lambda_execution" {
           "logs:CreateLogStream",
           "logs:PutLogEvents",
         ]
-        Resource = "arn:aws:logs:${local.iam_resource_region}:${local.iam_account_id}:log-group:/aws/lambda/retaillen-signin*"
+        Resource = "arn:aws:logs:${var.region}:${var.account_id}:log-group:/aws/lambda/retaillen-signin*"
       },
       {
         Sid    = "UsersAndLoginHistory"
@@ -267,11 +235,11 @@ resource "aws_iam_role_policy" "signin_lambda_execution" {
           "dynamodb:Query",
         ]
         Resource = [
-          "arn:aws:dynamodb:${local.iam_resource_region}:${local.iam_account_id}:table/retaillen-users",
-          "arn:aws:dynamodb:${local.iam_resource_region}:${local.iam_account_id}:table/retaillen-users/index/*",
-          "arn:aws:dynamodb:${local.iam_resource_region}:${local.iam_account_id}:table/retaillen-login-history",
-          "arn:aws:dynamodb:${local.iam_resource_region}:${local.iam_account_id}:table/retaillen-login-history/index/*",
-          "arn:aws:dynamodb:${local.iam_resource_region}:${local.iam_account_id}:table/retaillen-otps",
+          "arn:aws:dynamodb:${var.region}:${var.account_id}:table/retaillen-users",
+          "arn:aws:dynamodb:${var.region}:${var.account_id}:table/retaillen-users/index/*",
+          "arn:aws:dynamodb:${var.region}:${var.account_id}:table/retaillen-login-history",
+          "arn:aws:dynamodb:${var.region}:${var.account_id}:table/retaillen-login-history/index/*",
+          "arn:aws:dynamodb:${var.region}:${var.account_id}:table/retaillen-otps",
         ]
       },
       {
@@ -289,51 +257,55 @@ resource "aws_iam_role_policy" "signin_lambda_execution" {
         Sid      = "ReadJwtSecret"
         Effect   = "Allow"
         Action   = "secretsmanager:GetSecretValue"
-        Resource = "arn:aws:secretsmanager:${local.iam_resource_region}:${local.iam_account_id}:secret:retaillen/jwt-*"
+        Resource = "arn:aws:secretsmanager:${var.region}:${var.account_id}:secret:retaillen/jwt-*"
       },
     ]
   })
 }
 
-resource "aws_lambda_function" "signin" {
-  function_name = "retaillen-signin"
-  filename      = "${path.module}/../dist/signin-lambda.zip"
-  source_code_hash = filebase64sha256(
-    "${path.module}/../dist/signin-lambda.zip"
-  )
+resource "aws_iam_role_policy" "auth_ecr_repositories" {
+  name = "manage-fargate-ecr-repositories"
+  role = "retaillen-auth-role"
 
-  role          = aws_iam_role.signin_lambda.arn
-  handler       = "lambda_signin.handler.lambda_handler"
-  runtime       = "python3.12"
-  architectures = ["x86_64"]
-  memory_size   = var.signin_lambda_memory_size
-  timeout       = 15
-
-  environment {
-    variables = {
-      APP_ENV         = "aws"
-      JWT_SECRET_NAME = "retaillen/jwt"
-    }
-  }
-
-  depends_on = [aws_iam_role_policy.signin_lambda_execution]
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Effect = "Allow"
+      Action = [
+        "ecr:CreateRepository",
+        "ecr:DeleteRepository",
+        "ecr:DescribeRepositories",
+        "ecr:ListTagsForResource",
+        "ecr:TagResource",
+        "ecr:UntagResource",
+      ]
+      Resource = [
+        "arn:aws:ecr:${var.region}:${var.account_id}:repository/retaillen-dev-backend",
+        "arn:aws:ecr:${var.region}:${var.account_id}:repository/retaillen-dev-frontend",
+      ]
+    }]
+  })
 }
 
-resource "aws_lambda_function_url" "signin" {
-  function_name      = aws_lambda_function.signin.function_name
-  authorization_type = "NONE"
-}
+resource "aws_iam_role_policy" "auth_ecs_cluster" {
+  name = "manage-fargate-ecs-cluster"
+  role = "retaillen-auth-role"
 
-resource "aws_lambda_permission" "signin_function_url" {
-  statement_id           = "AllowPublicFunctionUrl"
-  action                 = "lambda:InvokeFunctionUrl"
-  function_name          = aws_lambda_function.signin.function_name
-  principal              = "*"
-  function_url_auth_type = "NONE"
-}
-
-output "signin_lambda_function_url" {
-  value = aws_lambda_function_url.signin.function_url
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Effect = "Allow"
+      Action = [
+        "ecs:CreateCluster",
+        "ecs:DeleteCluster",
+        "ecs:DescribeClusters",
+        "ecs:ListTagsForResource",
+        "ecs:TagResource",
+        "ecs:UntagResource",
+      ]
+      Resource = "arn:aws:ecs:${var.region}:${var.account_id}:cluster/retaillen-dev-cluster"
+    }]
+  })
 }
 
 resource "aws_iam_user_policy" "github_eice" {
@@ -350,7 +322,7 @@ resource "aws_iam_user_policy" "github_eice" {
         Resource = "*"
         Condition = {
           StringEquals = {
-            "aws:RequestedRegion" = local.iam_resource_region
+            "aws:RequestedRegion" = var.region
           }
         }
       },
@@ -361,7 +333,7 @@ resource "aws_iam_user_policy" "github_eice" {
         Resource = "*"
         Condition = {
           StringEquals = {
-            "aws:RequestedRegion" = local.iam_resource_region
+            "aws:RequestedRegion" = var.region
           }
         }
       },
@@ -371,7 +343,7 @@ resource "aws_iam_user_policy" "github_eice" {
         Action = "ec2-instance-connect:SendSSHPublicKey"
         Resource = [
           for instance_id in var.github_eice_instance_ids :
-          "arn:aws:ec2:${local.iam_resource_region}:${local.iam_account_id}:instance/${instance_id}"
+          "arn:aws:ec2:${var.region}:${var.account_id}:instance/${instance_id}"
         ]
         Condition = {
           StringEquals = {
@@ -383,7 +355,7 @@ resource "aws_iam_user_policy" "github_eice" {
         Sid      = "OpenEiceTunnel"
         Effect   = "Allow"
         Action   = "ec2-instance-connect:OpenTunnel"
-        Resource = "arn:aws:ec2:${local.iam_resource_region}:${local.iam_account_id}:instance-connect-endpoint/${var.github_eice_endpoint_id}"
+        Resource = "arn:aws:ec2:${var.region}:${var.account_id}:instance-connect-endpoint/${var.github_eice_endpoint_id}"
       },
     ]
   })
@@ -418,8 +390,8 @@ resource "aws_iam_user_policy" "signin_lambda_deployer" {
           "lambda:ListTags",
         ]
         Resource = [
-          "arn:aws:lambda:${local.iam_resource_region}:${local.iam_account_id}:function:retaillen-signin",
-          "arn:aws:lambda:${local.iam_resource_region}:${local.iam_account_id}:function:retaillen-signin:*",
+          "arn:aws:lambda:${var.region}:${var.account_id}:function:retaillen-signin",
+          "arn:aws:lambda:${var.region}:${var.account_id}:function:retaillen-signin:*",
         ]
       },
       {
@@ -433,43 +405,8 @@ resource "aws_iam_user_policy" "signin_lambda_deployer" {
           "iam:GetRolePolicy",
           "iam:TagRole",
         ]
-        Resource = "arn:aws:iam::${local.iam_account_id}:role/retaillen-signin-lambda"
+        Resource = "arn:aws:iam::${var.account_id}:role/retaillen-signin-lambda"
       },
     ]
   })
-}
-
-import {
-  to = aws_iam_role.backend_runtime
-  id = "retail-ec2role"
-}
-
-import {
-  to = aws_iam_role.frontend_runtime
-  id = "retail-frontend-runtime-role"
-}
-
-import {
-  to = aws_iam_role.signin_lambda
-  id = "retaillen-signin-lambda"
-}
-
-import {
-  to = aws_iam_policy.backend_runtime
-  id = "arn:aws:iam::817817875692:policy/retaillen-backend-runtime-policy"
-}
-
-import {
-  to = aws_iam_policy.frontend_runtime
-  id = "arn:aws:iam::817817875692:policy/frontend-runtime-policy"
-}
-
-import {
-  to = aws_iam_role_policy.signin_lambda_execution
-  id = "retaillen-signin-lambda:signin-lamdba-policy"
-}
-
-import {
-  to = aws_iam_user_policy.github_eice
-  id = "github-eice:github-vm-connect-ec2-policy"
 }

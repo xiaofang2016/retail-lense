@@ -2,7 +2,7 @@
 
 Terraform is the canonical source for all IAM permissions. Runtime role trusts,
 managed policies, inline policies, attachments, and the GitHub EICE scope are
-defined in `../terraform/runtime_iam.tf`. Do not attach or edit policies through
+defined in `../terraform/modules/app_iam/`. Do not attach or edit policies through
 the AWS console.
 
 | Course role | Member (proposal) | AWS access needed |
@@ -25,12 +25,12 @@ EC2 instance roles:
 
 | Role | Terraform policy | Why |
 | --- | --- | --- |
-| `retail-ec2role` | `aws_iam_policy.backend_runtime` | FastAPI + clustering worker: DynamoDB, S3, SQS, SNS, Secrets Manager. |
-| `retail-frontend-runtime-role` | `aws_iam_policy.frontend_runtime` | Streamlit: Secrets Manager values and CloudWatch logs only. |
-| `retaillen-signin-lambda` | `aws_iam_role_policy.signin_lambda_execution` | Sign-in Lambda logs, DynamoDB, SNS SMS, and JWT secret access. |
+| `retail-ec2role` | `module.app_iam.aws_iam_policy.backend_runtime` | FastAPI + clustering worker: DynamoDB, S3, SQS, SNS, Secrets Manager. |
+| `retail-frontend-runtime-role` | `module.app_iam.aws_iam_policy.frontend_runtime` | Streamlit: Secrets Manager values and CloudWatch logs only. |
+| `retaillen-signin-lambda` | `module.app_iam.aws_iam_role_policy.signin_lambda_execution` | Sign-in Lambda logs, DynamoDB, SNS SMS, and JWT secret access. |
 
 Do not give frontend DynamoDB/S3/SQS. Do not put `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, or `AWS_PROFILE` on frontend EC2. Omit `AWS_PROFILE` on backend instances (do not set it to an empty string) so boto3 uses the instance role. Containers need IMDSv2 hop limit ≥ 2 to reach the instance role.
 
-GitHub Actions deploy user `github-eice` is managed by `aws_iam_user_policy.github_eice`. Its EICE endpoint and allowed instance IDs are Terraform variables, so deployment access remains restricted to known targets. `aws ec2-instance-connect ssh` calls `ec2:DescribeInstances`, `ec2:DescribeInstanceConnectEndpoints`, `SendSSHPublicKey`, and `OpenTunnel`.
+GitHub Actions deploy user `github-eice` is managed by `module.app_iam.aws_iam_user_policy.github_eice`. Its EICE endpoint and allowed instance IDs are Terraform variables, so deployment access remains restricted to known targets. `aws ec2-instance-connect ssh` calls `ec2:DescribeInstances`, `ec2:DescribeInstanceConnectEndpoints`, `SendSSHPublicKey`, and `OpenTunnel`.
 
 Do not issue long-lived access keys into the repo. Backend EC2 uses an instance profile. Do not use SSM for access or parameters.

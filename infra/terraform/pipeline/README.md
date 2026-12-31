@@ -10,9 +10,7 @@ The first apply has two phases. The existing authentication profile only bootstr
 cd infra/terraform/pipeline
 terraform init
 terraform apply \
-	-target=aws_iam_role.pipeline_provisioner \
-	-target=aws_iam_role_policy.pipeline_provisioner \
-	-target=aws_iam_role_policy.auth_assume_pipeline_provisioner
+	-target=module.bootstrap
 terraform apply
 ```
 

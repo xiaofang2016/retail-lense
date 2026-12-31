@@ -1,11 +1,16 @@
+resource "aws_s3_bucket" "terraform_s3_bucket" {
+  bucket        = var.bucket_name
+  force_destroy = true
+}
+
 resource "aws_sqs_queue" "analysis_dead_letter" {
-  name                        = "${local.fargate_name}-analysis-dlq.fifo"
+  name                        = "${var.name}-analysis-dlq.fifo"
   fifo_queue                  = true
   content_based_deduplication = true
 }
 
 resource "aws_sqs_queue" "analysis" {
-  name                        = "${local.fargate_name}-analysis-queue.fifo"
+  name                        = "${var.name}-analysis-queue.fifo"
   fifo_queue                  = true
   content_based_deduplication = true
   visibility_timeout_seconds  = 300
@@ -17,11 +22,11 @@ resource "aws_sqs_queue" "analysis" {
 }
 
 resource "aws_sns_topic" "analysis_complete" {
-  name = "${local.fargate_name}-analysis-complete"
+  name = "${var.name}-analysis-complete"
 }
 
 resource "aws_dynamodb_table" "users" {
-  name         = "${local.fargate_name}-users"
+  name         = "${var.name}-users"
   billing_mode = "PAY_PER_REQUEST"
   hash_key     = "user_id"
 
@@ -52,7 +57,7 @@ resource "aws_dynamodb_table" "users" {
 }
 
 resource "aws_dynamodb_table" "login_history" {
-  name         = "${local.fargate_name}-login-history"
+  name         = "${var.name}-login-history"
   billing_mode = "PAY_PER_REQUEST"
   hash_key     = "user_id"
   range_key    = "sk"
@@ -83,7 +88,7 @@ resource "aws_dynamodb_table" "login_history" {
 }
 
 resource "aws_dynamodb_table" "password_reset" {
-  name         = "${local.fargate_name}-password-reset"
+  name         = "${var.name}-password-reset"
   billing_mode = "PAY_PER_REQUEST"
   hash_key     = "token"
 
@@ -99,7 +104,7 @@ resource "aws_dynamodb_table" "password_reset" {
 }
 
 resource "aws_dynamodb_table" "otps" {
-  name         = "${local.fargate_name}-otps"
+  name         = "${var.name}-otps"
   billing_mode = "PAY_PER_REQUEST"
   hash_key     = "email"
 
@@ -115,7 +120,7 @@ resource "aws_dynamodb_table" "otps" {
 }
 
 resource "aws_dynamodb_table" "analyses" {
-  name         = "${local.fargate_name}-analyses"
+  name         = "${var.name}-analyses"
   billing_mode = "PAY_PER_REQUEST"
   hash_key     = "analysis_id"
 
@@ -136,7 +141,7 @@ resource "aws_dynamodb_table" "analyses" {
 }
 
 resource "aws_iam_role" "analysis_completion_lambda" {
-  name = "${local.fargate_name}-analysis-completion-lambda"
+  name = "${var.name}-analysis-completion-lambda"
 
   assume_role_policy = jsonencode({
     Version = "2012-10-17"
@@ -158,7 +163,7 @@ resource "aws_iam_role_policy" "analysis_completion_lambda" {
       {
         Effect   = "Allow"
         Action   = ["logs:CreateLogGroup", "logs:CreateLogStream", "logs:PutLogEvents"]
-        Resource = "arn:aws:logs:${local.iam_resource_region}:${local.iam_account_id}:log-group:/aws/lambda/${local.fargate_name}-analysis-complete*"
+        Resource = "arn:aws:logs:${var.region}:${var.account_id}:log-group:/aws/lambda/${var.name}-analysis-complete*"
       },
       {
         Effect   = "Allow"
@@ -181,12 +186,12 @@ resource "aws_iam_role_policy" "analysis_completion_lambda" {
 
 data "archive_file" "analysis_completion_lambda" {
   type        = "zip"
-  source_file = "${path.module}/../../backend/lambda/analysis_processor/handler.py"
-  output_path = "${path.module}/.terraform/analysis-completion.zip"
+  source_file = var.completion_lambda_source_file
+  output_path = var.completion_lambda_zip_path
 }
 
 resource "aws_lambda_function" "analysis_completion" {
-  function_name    = "${local.fargate_name}-analysis-complete"
+  function_name    = "${var.name}-analysis-complete"
   filename         = data.archive_file.analysis_completion_lambda.output_path
   source_code_hash = data.archive_file.analysis_completion_lambda.output_base64sha256
 
@@ -257,7 +262,7 @@ resource "aws_s3_bucket_notification" "application" {
 }
 
 resource "aws_cloudwatch_event_rule" "analysis_upload" {
-  name        = "${local.fargate_name}-analysis-upload"
+  name        = "${var.name}-analysis-upload"
   description = "Route uploaded analysis files to the FIFO worker queue"
 
   event_pattern = jsonencode({
@@ -281,12 +286,4 @@ resource "aws_cloudwatch_event_target" "analysis_upload" {
   sqs_target {
     message_group_id = "analysis"
   }
-}
-
-output "analysis_queue_url" {
-  value = aws_sqs_queue.analysis.url
-}
-
-output "analysis_dead_letter_queue_url" {
-  value = aws_sqs_queue.analysis_dead_letter.url
 }
